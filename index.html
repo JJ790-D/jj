@@ -249,6 +249,8 @@ input, textarea, select { outline: none; }
 }
 .amount-field input::placeholder { color: var(--muted); opacity: .55; }
 .quick-cats { display: flex; flex-wrap: wrap; gap: 7px; }
+.quick-cats.chips-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+.quick-cats.chips-scroll::-webkit-scrollbar { display: none; }
 .quick-actions { display: flex; gap: 8px; margin-top: 14px; }
 .quick-actions .btn { flex: 1; }
 
@@ -374,6 +376,22 @@ input, textarea, select { outline: none; }
 .segment { display: flex; gap: 4px; background: var(--surface-soft); padding: 4px; border-radius: 12px; }
 .segment button { flex: 1; min-height: 32px; border-radius: 9px; font-size: 12px; color: var(--ink-2); }
 .segment button.on { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 4px rgba(20,35,26,.08); }
+.cycle-days { display: flex; flex-wrap: wrap; gap: 7px; }
+.cycle-days .chip { flex: 1 1 auto; min-width: 60px; text-align: center; }
+/* 分类管理 */
+.cat-list { display: flex; flex-direction: column; gap: 6px; max-height: 34vh; overflow-y: auto; }
+.cat-row { display: flex; align-items: center; gap: 9px; }
+.cat-swatch { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.cat-name-input {
+  flex: 1; min-width: 0; background: var(--surface-soft); border: 1px solid transparent;
+  border-radius: 9px; padding: 7px 10px; font-size: 13px; color: var(--ink);
+}
+.cat-name-input:focus { outline: none; border-color: var(--primary); background: var(--surface); }
+.cat-used { font-size: 11px; color: var(--muted); flex: none; min-width: 30px; text-align: right; }
+.cat-del { width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--muted); font-size: 19px; line-height: 1; }
+.cat-del:hover { color: var(--danger, #C4534B); background: var(--surface-soft); }
+.cat-add { display: flex; align-items: center; gap: 9px; }
+.cat-add .btn { flex: none; }
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--divider); font-size: 13px; }
 .toggle-row:last-of-type { border-bottom: 0; }
 .toggle { width: 42px; height: 24px; border-radius: 99px; background: var(--line); position: relative; flex: none; transition: background .15s ease; }
@@ -453,15 +471,25 @@ input, textarea, select { outline: none; }
   const KEY = 'yueyu.v1';
   const REPO_URL = 'https://github.com/JJ790-D/yueyu';
 
-  const CATS = [
-    { key: '食堂', color: '#2F7D5D', soft: '#E8F3EC' },
-    { key: '外卖', color: '#D9964B', soft: '#FBF1E2' },
-    { key: '交通', color: '#5B7FC7', soft: '#EAF0FA' },
-    { key: '教材', color: '#9A7BC4', soft: '#F2ECFA' },
-    { key: '日用', color: '#4FA894', soft: '#E5F3EF' },
-    { key: '娱乐', color: '#DD8172', soft: '#FBEBE7' },
+  // 默认分类（可在「我的 → 分类管理」里增删改名改色）
+  const DEFAULT_CATS = [
+    { key: '食堂', color: '#2F7D5D' }, { key: '外卖', color: '#D9964B' },
+    { key: '早餐', color: '#C9A227' }, { key: '水果零食', color: '#7BA05B' },
+    { key: '交通', color: '#5B7FC7' }, { key: '打车', color: '#4F6FB0' },
+    { key: '共享单车', color: '#5FA8A0' },
+    { key: '教材', color: '#9A7BC4' }, { key: '文具', color: '#8A6FB5' },
+    { key: '打印复印', color: '#7C7FB8' }, { key: '培训考证', color: '#6E64A8' },
+    { key: '日用', color: '#4FA894' }, { key: '衣服鞋包', color: '#C77BA0' },
+    { key: '理发美妆', color: '#D08A9E' }, { key: '话费网费', color: '#5B96B5' },
+    { key: '医疗', color: '#D97575' }, { key: '健身运动', color: '#4E9C7A' },
+    { key: '娱乐', color: '#DD8172' }, { key: '游戏', color: '#9B72C4' },
+    { key: '旅行', color: '#5AA0C4' }, { key: '礼物请客', color: '#C77BA0' },
+    { key: '房租水电', color: '#7A8A7F' }, { key: '电子产品', color: '#6E7FB0' },
+    { key: '其他', color: '#94A09A' },
   ];
-  const CAT = Object.fromEntries(CATS.map(c => [c.key, c]));
+  const CAT_PALETTE = ['#2F7D5D', '#D9964B', '#5B7FC7', '#9A7BC4', '#4FA894', '#DD8172',
+                       '#C77BA0', '#5AA0C4', '#C9A227', '#7BA05B', '#D97575', '#6E7FB0'];
+  const CAT_SOFT_FALLBACK = { color: '#6E7A72', soft: '#ECF0ED' };
   const THEMES = [
     { key: 'moss', name: '青苔', color: '#2F7D5D' },
     { key: 'peach', name: '蜜桃', color: '#D97A6C' },
@@ -481,15 +509,71 @@ input, textarea, select { outline: none; }
   const yuan = n => '¥' + fmt(n);
   const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const today = () => isoDay(new Date());
-  const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-  const monthLabel = mk => `${Number(mk.slice(0, 4))} 年 ${Number(mk.slice(5, 7))} 月`;
   const dayLabel = ds => `${Number(ds.slice(5, 7))} 月 ${Number(ds.slice(8, 10))} 日`;
   const sum = arr => arr.reduce((a, b) => a + (Number(b.amount ?? b.price) || 0), 0);
+  const DAY = 86400000;
+  const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
-  function shiftMonth(mk, delta) {
-    const [y, m] = mk.split('-').map(Number);
-    return monthKey(new Date(y, m - 1 + delta, 1));
+  /* ---------- 发钱周期 ----------
+   * 账目永远按「日期」存，周期只是算法口径：从月切到周，历史一笔不丢。
+   * 周期 key = 这一期第一天的日期（YYYY-MM-DD），月/周共用同一套过滤逻辑。
+   */
+  const parseDay = ds => {
+    const [y, m, d] = String(ds).split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+  };
+  const clampCycleDay = (n, cycle) => {
+    const v = Number(n);
+    const max = cycle === 'week' ? 7 : 28;
+    return Number.isInteger(v) && v >= 1 && v <= max ? v : 1;
+  };
+  function cycleStartOf(ds) {
+    const d = parseDay(ds);
+    if (state.cycle === 'week') {
+      const wd = (d.getDay() + 6) % 7 + 1;              // 周一=1 … 周日=7
+      d.setDate(d.getDate() - (wd - state.cycleDay + 7) % 7);
+    } else {
+      const start = Math.min(state.cycleDay || 1, 28);
+      if (d.getDate() < start) d.setMonth(d.getMonth() - 1);
+      d.setDate(start);
+    }
+    return d;
   }
+  const periodKeyOf = ds => isoDay(cycleStartOf(ds));
+  const currentPeriodKey = () => periodKeyOf(today());
+  function nextPeriodStart(key) {
+    const d = parseDay(key);
+    if (state.cycle === 'week') d.setDate(d.getDate() + 7);
+    else d.setMonth(d.getMonth() + 1);
+    return d;
+  }
+  function shiftPeriod(key, delta) {
+    const d = parseDay(key);
+    if (state.cycle === 'week') d.setDate(d.getDate() + 7 * delta);
+    else d.setMonth(d.getMonth() + delta);
+    return isoDay(d);
+  }
+  const periodLength = key => Math.round((nextPeriodStart(key) - parseDay(key)) / DAY);
+  const daysLeftInCycle = () => Math.max(1, Math.round((nextPeriodStart(currentPeriodKey()) - parseDay(today())) / DAY));
+  function daysElapsed(key) {
+    if (key !== currentPeriodKey()) return periodLength(key);
+    return Math.max(1, Math.min(periodLength(key),
+      Math.round((parseDay(today()) - parseDay(key)) / DAY) + 1));
+  }
+  function periodLabel(key) {
+    const s = parseDay(key), e = new Date(nextPeriodStart(key).getTime() - DAY);
+    if (state.cycle === 'week') return `${s.getMonth() + 1}月${s.getDate()}日 – ${e.getMonth() + 1}月${e.getDate()}日`;
+    return (state.cycleDay || 1) === 1
+      ? `${s.getFullYear()} 年 ${s.getMonth() + 1} 月`
+      : `${s.getFullYear()} 年 ${s.getMonth() + 1} 月 ${s.getDate()} 日起`;
+  }
+  const cycleName = () => state.cycle === 'week' ? '本周' : '这个月';
+  const cycleShort = () => state.cycle === 'week' ? '本周' : '本月';
+  const cycleUnit = () => state.cycle === 'week' ? '每周' : '每月';
+  const cycleNext = () => state.cycle === 'week' ? '下周' : '下个月';
+  const cycleStartText = () => state.cycle === 'week'
+    ? `${WEEKDAYS[(state.cycleDay || 1) - 1]}开始` : `每月 ${state.cycleDay || 1} 号开始`;
+
   function demoDay(offset) {
     const d = new Date();
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(Math.max(1, d.getDate() - offset))}`;
@@ -510,6 +594,35 @@ input, textarea, select { outline: none; }
   function readableInk(hex) {
     const [r, g, b] = hex2rgb(hex);
     return (r * 0.299 + g * 0.587 + b * 0.114) > 155 ? '#14231B' : '#FFFFFF';
+  }
+
+  /* ---------- 分类工具 ---------- */
+  const validColor = c => /^#[0-9a-fA-F]{6}$/.test(c || '');
+  const catSoft = c => mix(c, '#FFFFFF', 0.88);                 // 由主色派生浅底色
+  const catOf = key => state.cats.find(c => c.key === key);      // 可能已被删除 → undefined
+  function catStyle(key) {
+    const c = catOf(key);
+    return c ? { color: c.color, soft: catSoft(c.color) } : CAT_SOFT_FALLBACK;
+  }
+  // 归一化分类表：保留自定义项，丢弃无效项，最多 40 个，名字去重
+  function normalizeCats(raw) {
+    const arr = Array.isArray(raw) ? raw : DEFAULT_CATS;
+    const seen = new Set(), out = [];
+    for (const c of arr) {
+      if (!c || typeof c !== 'object') continue;
+      const key = String(c.key ?? '').trim().slice(0, 8);
+      if (!key || seen.has(key) || key === '全部') continue;
+      seen.add(key);
+      out.push({ key, color: validColor(c.color) ? c.color : CAT_PALETTE[out.length % CAT_PALETTE.length] });
+      if (out.length >= 40) break;
+    }
+    return out.length ? out : DEFAULT_CATS.map(c => ({ ...c }));
+  }
+  // 账目里出现过、但已从分类表删除的「历史分类」，用兜底样式显示，统计/筛选仍覆盖
+  function usedCatKeys() {
+    const keys = state.cats.map(c => c.key);
+    for (const e of state.expenses) if (e.category && !keys.includes(e.category)) keys.push(e.category);
+    return keys;
   }
 
   /* ---------- 数据 ---------- */
@@ -539,7 +652,9 @@ input, textarea, select { outline: none; }
     return 'YUEYU-' + s;
   }
   function blankState() {
-    return { version: 2, budget: 2000, savingsGoal: 0, expenses: [], wishes: [], savings: [],
+    return { version: 2, cycle: 'month', cycleDay: 1,
+             cats: DEFAULT_CATS.map(c => ({ ...c })),
+             budget: 2000, savingsGoal: 0, expenses: [], wishes: [], savings: [],
              demo: false, invite: makeInvite(), theme: defaultTheme() };
   }
   function demoData() {
@@ -581,13 +696,17 @@ input, textarea, select { outline: none; }
   }
   function normalize(s) {
     const b = blankState();
+    const cycle = s.cycle === 'week' ? 'week' : 'month';
     return {
       version: 2,
+      cycle, cycleDay: clampCycleDay(s.cycleDay, cycle),
+      cats: normalizeCats(s.cats),
       budget: Number(s.budget) > 0 ? Number(s.budget) : 2000,
       savingsGoal: Number(s.savingsGoal) > 0 ? Number(s.savingsGoal) : 0,
       expenses: (s.expenses || []).filter(e => e && Number(e.amount) > 0).map(e => ({
         id: e.id || uid(), amount: Number(e.amount) || 0,
-        category: CAT[e.category] ? e.category : '日用',
+        // 不再强制改成「日用」：自定义 / 已删分类的历史账目都按原名保留
+        category: String(e.category || '').trim().slice(0, 8) || '其他',
         note: String(e.note || ''), date: /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : today(),
         createdAt: e.createdAt || new Date().toISOString(),
       })),
@@ -608,7 +727,11 @@ input, textarea, select { outline: none; }
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return normalize(JSON.parse(raw));
+      if (raw) {
+        const parsed = normalize(JSON.parse(raw));
+        save(parsed); // 把补齐的新字段（如 cats / cycle）写回，保证升级后导出备份也完整
+        return parsed;
+      }
     } catch (err) { /* 存储不可用或数据损坏时降级为空白账本 */ }
     const fresh = blankState();
     // 单文件版：首次打开自动带示例数据；点「清空，记我自己的」后不再出现
@@ -626,19 +749,15 @@ input, textarea, select { outline: none; }
   const initialHash = location.hash.slice(1);
   const ui = {
     tab: ['home', 'list', 'wish', 'me'].includes(initialHash) ? initialHash : 'home',
-    quickCat: '食堂', quickAmount: '', quickNote: '',
-    listMonth: monthKey(new Date()), listCat: '全部',
+    quickCat: '食堂', quickAmount: '', quickNote: '', catColor: CAT_PALETTE[0],
+    listPeriod: currentPeriodKey(), listCat: '全部',
   };
 
-  const monthExpenses = mk => state.expenses.filter(e => e.date.startsWith(mk));
-  const monthSavings = mk => state.savings.filter(s => s.date.startsWith(mk));
-  const spentOf = mk => sum(monthExpenses(mk));
-  const savedOf = mk => sum(monthSavings(mk));
-  const balanceOf = mk => state.budget - spentOf(mk) - savedOf(mk);
-  const daysLeftInMonth = () => {
-    const d = new Date();
-    return Math.max(1, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1);
-  };
+  const periodExpenses = pk => state.expenses.filter(e => periodKeyOf(e.date) === pk);
+  const periodSavings = pk => state.savings.filter(s => periodKeyOf(s.date) === pk);
+  const spentOf = pk => sum(periodExpenses(pk));
+  const savedOf = pk => sum(periodSavings(pk));
+  const balanceOf = pk => state.budget - spentOf(pk) - savedOf(pk);
   const ageDays = iso => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
 
   /* ---------- 主题：全部靠 CSS 变量，切换不需要重绘页面 ---------- */
@@ -685,25 +804,29 @@ input, textarea, select { outline: none; }
       <p class="empty-title">${esc(title)}</p><p class="empty-desc">${esc(desc)}</p>
     </div>`;
   }
-  function categoryBreakdown(mk) {
-    return CATS.map(c => ({ ...c, value: sum(monthExpenses(mk).filter(e => e.category === c.key)) }))
-      .filter(c => c.value > 0).sort((a, b) => b.value - a.value);
+  function categoryBreakdown(pk) {
+    const rows = periodExpenses(pk);
+    return usedCatKeys().map(key => {
+      const st = catStyle(key);
+      return { key, color: st.color, soft: st.soft,
+               value: sum(rows.filter(e => e.category === key)) };
+    }).filter(c => c.value > 0).sort((a, b) => b.value - a.value);
   }
 
   /* ---------------- 首页 ---------------- */
-  function savingCard(mk) {
+  function savingCard(pk) {
     const goal = state.savingsGoal || 0;
-    const saved = savedOf(mk);
+    const saved = savedOf(pk);
     if (!goal) return `<section class="card saving-card">
-      <h2 class="card-title">这个月想存下多少？</h2>
+      <h2 class="card-title">${esc(cycleName())}想存下多少？</h2>
       <p class="card-sub">设个目标，存下的钱会从可花余额里扣掉</p>
       <button class="btn sm primary" data-action="set-saving-goal" type="button" style="margin-top:14px">设个目标</button>
     </section>`;
     const pct = Math.min(100, saved / goal * 100);
-    const recent = [...monthSavings(mk)].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
+    const recent = [...periodSavings(pk)].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
     return `<section class="card saving-card">
       <div class="row between">
-        <div><h2 class="card-title">这个月想存下</h2><p class="card-sub">存下的钱不再算作可花余额</p></div>
+        <div><h2 class="card-title">${esc(cycleName())}想存下</h2><p class="card-sub">存下的钱不再算作可花余额</p></div>
         <button class="btn sm ghost" data-action="set-saving-goal" type="button">改目标</button>
       </div>
       <div class="saving-amount num">${yuan(saved)} <span>/ ${yuan(goal)}</span></div>
@@ -718,14 +841,14 @@ input, textarea, select { outline: none; }
   }
 
   function renderHome() {
-    const now = new Date(), mk = monthKey(now);
-    const list = monthExpenses(mk);
-    const spent = spentOf(mk), saved = savedOf(mk), left = balanceOf(mk);
+    const now = new Date(), pk = currentPeriodKey();
+    const list = periodExpenses(pk);
+    const spent = spentOf(pk), saved = savedOf(pk), left = balanceOf(pk);
     const used = spent + saved;
     const pct = state.budget > 0 ? Math.min(100, used / state.budget * 100) : 0;
-    const daily = Math.max(0, left / daysLeftInMonth());
+    const daily = Math.max(0, left / daysLeftInCycle());
     const over = left < 0;
-    const breakdown = categoryBreakdown(mk);
+    const breakdown = categoryBreakdown(pk);
     const recent = [...list].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt)).slice(0, 4);
     const show = state.theme.show;
 
@@ -740,42 +863,42 @@ input, textarea, select { outline: none; }
       <span class="val num">${yuan(c.value)}</span><span class="pct num">${Math.round(c.value / spent * 100)}%</span>
     </div>`).join('') : `<p class="mini">还没有支出，记下第一笔就能看到钱花哪儿了。</p>`;
     const recentRows = recent.length ? recent.map(e => {
-      const c = CAT[e.category] || CAT['日用'];
+      const c = catStyle(e.category);
       return `<div class="record">
         <div class="rec-dot" style="background:${c.soft};color:${c.color}">${esc(e.category)}</div>
         <div class="rec-main"><div class="rec-name">${esc(e.note || e.category)}</div>
           <div class="rec-note">${esc(dayLabel(e.date))} · ${esc(e.category)}</div></div>
         <div class="rec-amount num">-${yuan(e.amount)}</div></div>`;
-    }).join('') : empty('这个月还是一张白纸', '付完钱回到首页，输个金额、点个分类就好。');
+    }).join('') : empty(`${cycleName()}还是一张白纸`, '付完钱回到首页，输个金额、点个分类就好。');
 
-    const chips = CATS.map(c => `<button type="button" class="chip ${ui.quickCat === c.key ? 'on' : 'line'}"
+    const chips = state.cats.map(c => `<button type="button" class="chip ${ui.quickCat === c.key ? 'on' : 'line'}"
       data-action="quick-cat" data-cat="${esc(c.key)}">${esc(c.key)}</button>`).join('');
 
-    return head(`${now.getFullYear()} 年 ${now.getMonth() + 1} 月 · 月余`, '嗨，今天也记一笔', '把钱花在哪儿，一眼看清',
+    return head(`${periodLabel(pk)} · 月余`, '嗨，今天也记一笔', '把钱花在哪儿，一眼看清',
       `<button class="icon-btn" data-action="go-me" aria-label="设置" type="button">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/></svg>
       </button>`)
       + notice
       + `<section class="balance ${over ? 'over' : ''}">
-          <p class="balance-label">这个月还剩</p>
+          <p class="balance-label">${esc(cycleName())}还剩</p>
           <div class="balance-value num">${over ? '-' : ''}${yuan(left)}</div>
           <p class="balance-meta">预算 ${yuan(state.budget)} · 已花 ${yuan(spent)}${saved > 0 ? ` · 已存 ${yuan(saved)}` : ''}</p>
           <div class="progress"><i style="width:${pct.toFixed(1)}%"></i></div>
-          <div class="balance-foot"><span>还剩 ${daysLeftInMonth()} 天</span>
-            <span>${over ? '慢慢来，下个月重新出发' : `每天约 ${yuan(daily)}`}</span></div>
+          <div class="balance-foot"><span>${state.cycle === 'week' ? `本周还剩 ${daysLeftInCycle()} 天` : `还剩 ${daysLeftInCycle()} 天`}</span>
+            <span>${over ? `慢慢来，${cycleNext()}重新出发` : `每天约 ${yuan(daily)}`}</span></div>
         </section>`
       + `<section class="card">
           <div class="row between"><div><h2 class="card-title">刚付完钱？</h2><p class="card-sub">手动记一笔，三秒搞定</p></div></div>
           <div class="amount-field"><span class="cur">¥</span>
             <input id="quickAmount" type="text" inputmode="decimal" autocomplete="off"
               placeholder="0.00" value="${esc(ui.quickAmount)}" aria-label="金额"></div>
-          <div class="quick-cats">${chips}</div>
+          <div class="chips chips-scroll quick-cats">${chips}</div>
           <input id="quickNote" class="field" style="margin-top:12px" type="text" maxlength="40"
             placeholder="备注（选填）· 二食堂 麻辣香锅" value="${esc(ui.quickNote)}" aria-label="备注">
           <div class="quick-actions"><button class="btn primary full" data-action="quick-save" type="button">记下这笔</button></div>
           <p class="mini" id="quickPreview">${quickPreviewText()}</p>
         </section>`
-      + (show.saving ? savingCard(mk) : '')
+      + (show.saving ? savingCard(pk) : '')
       + (show.breakdown ? `<h2 class="section-title">钱花哪儿了 <span>${breakdown.length ? `共 ${breakdown.length} 类` : ''}</span></h2>
           <section class="card tight">${stack}${legend}</section>` : '')
       + (show.recent ? `<h2 class="section-title">最近几笔 <span><button class="link" style="font-size:11.5px" data-action="go-list" type="button">查看全部 →</button></span></h2>
@@ -785,25 +908,23 @@ input, textarea, select { outline: none; }
 
   function quickPreviewText() {
     const v = parseFloat(ui.quickAmount);
-    const after = balanceOf(monthKey(new Date())) - (isFinite(v) && v > 0 ? v : 0);
-    if (!(isFinite(v) && v > 0)) return '记下之后，本月还剩多少会实时算给你看';
+    const after = balanceOf(currentPeriodKey()) - (isFinite(v) && v > 0 ? v : 0);
+    if (!(isFinite(v) && v > 0)) return `记下之后，${cycleShort()}还剩多少会实时算给你看`;
     return after < 0 ? `记下之后会超出预算 ${yuan(-after)}，自己心里有数就好`
-                     : `记下之后，本月还剩 ${yuan(after)}`;
+                     : `记下之后，${cycleShort()}还剩 ${yuan(after)}`;
   }
 
   /* ---------------- 明细 ---------------- */
   function renderList() {
-    const mk = ui.listMonth;
-    const all = monthExpenses(mk);
+    const pk = ui.listPeriod;
+    const all = periodExpenses(pk);
     const list = (ui.listCat === '全部' ? all : all.filter(e => e.category === ui.listCat))
       .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
-    const spent = sum(all), saved = savedOf(mk);
-    const top = categoryBreakdown(mk)[0];
-    const isCurrentMonth = mk === monthKey(new Date());
-    const daysForAvg = isCurrentMonth ? new Date().getDate()
-      : new Date(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 0).getDate();
+    const spent = sum(all), saved = savedOf(pk);
+    const top = categoryBreakdown(pk)[0];
+    const daysForAvg = daysElapsed(pk);
 
-    const filters = ['全部', ...CATS.map(c => c.key)].map(k =>
+    const filters = ['全部', ...usedCatKeys()].map(k =>
       `<button type="button" class="chip ${ui.listCat === k ? 'on' : 'line'}"
         data-action="list-cat" data-cat="${esc(k)}">${esc(k)}</button>`).join('');
 
@@ -819,7 +940,7 @@ input, textarea, select { outline: none; }
       if (g.date === today()) label = '今天 · ' + label;
       else if (g.date === isoDay(y)) label = '昨天 · ' + label;
       return `<div class="day-label">${esc(label)}</div><section class="card tight">${g.rows.map(e => {
-        const c = CAT[e.category] || CAT['日用'];
+        const c = catStyle(e.category);
         return `<div class="record">
           <div class="rec-dot" style="background:${c.soft};color:${c.color}">${esc(e.category)}</div>
           <div class="rec-main"><div class="rec-name">${esc(e.note || e.category)}</div>
@@ -830,35 +951,35 @@ input, textarea, select { outline: none; }
       }).join('')}</section>`;
     }).join('');
 
-    return head('花了什么 · 花了多少', '这个月花了什么', '每一笔都在这里，随时可以改',
+    return head('花了什么 · 花了多少', `${cycleName()}花了什么`, '每一笔都在这里，随时可以改',
       `<button class="icon-btn solid" data-action="go-home" aria-label="记一笔" type="button">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`)
       + `<div class="row between gap8" style="margin-bottom:12px">
-          <button class="icon-btn" data-action="month-prev" aria-label="上个月" type="button"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
-          <div style="text-align:center"><div class="strong" style="font-size:15px">${esc(monthLabel(mk))}</div><div class="hint">按日期从新到旧</div></div>
-          <button class="icon-btn" data-action="month-next" aria-label="下个月" type="button"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+          <button class="icon-btn" data-action="period-prev" aria-label="上一${esc(cycleUnit())}" type="button"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+          <div style="text-align:center"><div class="strong" style="font-size:15px">${esc(periodLabel(pk))}</div><div class="hint">按日期从新到旧</div></div>
+          <button class="icon-btn" data-action="period-next" aria-label="下一${esc(cycleUnit())}" type="button"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
         </div>`
       + `<section class="card">
-          <p class="card-sub" style="margin:0">本月一共花了</p>
+          <p class="card-sub" style="margin:0">${esc(cycleShort())}一共花了</p>
           <div class="num" style="font-size:32px;font-weight:700;margin:4px 0 10px">${yuan(spent)}</div>
           <div class="row between" style="border-top:1px solid var(--divider);padding-top:10px">
             <span class="hint">共 ${all.length} 笔</span><span class="hint">日均 ${yuan(spent / daysForAvg)}</span></div>
-          ${saved > 0 ? `<div class="hint" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--divider)">本月存下 ${yuan(saved)} · 不算消费</div>` : ''}
+          ${saved > 0 ? `<div class="hint" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--divider)">${esc(cycleShort())}存下 ${yuan(saved)} · 不算消费</div>` : ''}
         </section>`
       + `<div class="chips chips-scroll" style="margin-bottom:4px">${filters}</div>`
       + (list.length ? groupHtml : `<section class="card">${empty(
-          ui.listCat === '全部' ? '这个月还没有记录' : `还没有「${ui.listCat}」的记录`,
+          ui.listCat === '全部' ? `${cycleName()}还没有记录` : `还没有「${ui.listCat}」的记录`,
           '回到首页记一笔，或者换个分类看看。')}</section>`)
       + (top ? `<section class="card tight" style="background:var(--primary-soft);border-color:var(--tint-line)">
           <div class="card-title" style="font-size:13px">${esc(top.key)}花得最多 · ${yuan(top.value)}</div>
-          <p class="card-sub">这个月节奏自己把握就好，不用跟谁比</p></section>` : '')
+          <p class="card-sub">${esc(cycleName())}节奏自己把握就好，不用跟谁比</p></section>` : '')
       + `<p class="footer-note">点右侧 × 可以删掉记错的一笔</p>`;
   }
 
   /* ---------------- 想买 ---------------- */
   function renderWish() {
     const total = sum(state.wishes);
-    const left = balanceOf(monthKey(new Date()));
+    const left = balanceOf(currentPeriodKey());
     const after = left - total;
     const compare = after >= 0 ? `余额 ${yuan(left)} · 全买完还剩 ${yuan(after)}`
                                : `余额 ${yuan(left)} · 全买下来会超 ${yuan(-after)}，慢慢来就好`;
@@ -896,6 +1017,8 @@ input, textarea, select { outline: none; }
     const iconUp = '<path d="M12 19V8m0 0 4 4m-4-4-4 4M5 4h14"/>';
     const iconSpark = '<path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18.3l-1.8-5.7-5.7-1.8L10.2 9z"/>';
     const iconTrash = '<path d="M5 7h14M9 7V4.5h6V7m-8 0 1 13h8l1-13M10 11v5M14 11v5"/>';
+    const iconCycle = '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"/><path d="M12 8v4l3 2"/>';
+    const iconTag = '<path d="M20.6 13.4 12 22l-9-9V4h9l8.6 8.6a1.4 1.4 0 0 1 0 2Z"/><circle cx="7.5" cy="7.5" r="1.4"/>';
     const offline = false;
 
     return head('给朋友也用上', '给朋友也用上', '不用注册，发个链接就行')
@@ -910,8 +1033,10 @@ input, textarea, select { outline: none; }
         </section>`
       + `<h2 class="section-title">账本设置</h2>
         <section class="card list-card">
-          ${item(iconBudget, '每月预算', '默认 ¥2,000，按自己的生活费改', 'set-budget', yuan(state.budget))}
-          ${item(iconPig, '每月存钱目标', '打算存下的钱，会从可花余额里扣掉', 'set-saving-goal', state.savingsGoal ? yuan(state.savingsGoal) : '未设置')}
+          ${item(iconTag, '分类管理', '增删改名改色，记账选项随你定', 'set-cats', `${state.cats.length} 类`)}
+          ${item(iconCycle, '发钱周期', `${cycleUnit()}发一次 · ${esc(cycleStartText())}`, 'set-cycle', cycleUnit())}
+          ${item(iconBudget, `${cycleUnit()}预算`, '按自己的生活费改，切周期会按比例换算', 'set-budget', yuan(state.budget))}
+          ${item(iconPig, `${cycleUnit()}存钱目标`, '打算存下的钱，会从可花余额里扣掉', 'set-saving-goal', state.savingsGoal ? yuan(state.savingsGoal) : '未设置')}
           ${item(iconDown, '导出我的数据', '存成 JSON 备份，换手机也不丢', 'export')}
           ${item(iconUp, '导入数据', '从备份文件恢复（含外观设置）', 'import')}
           ${item(iconSpark, '载入示例数据', '想先看看效果，可以点这里', 'load-demo')}
@@ -919,11 +1044,11 @@ input, textarea, select { outline: none; }
         </section>`
       + `<h2 class="section-title">关于</h2>
         <section class="card tight"><p class="card-sub" style="line-height:1.8;margin:0">
-          月余是一个给大学生用的手机记账清单：这个月还剩多少、钱花哪儿了、还想要买什么、打算存下多少。<br>
+          月余是一个给大学生用的手机记账清单：本期还剩多少、钱花哪儿了、还想要买什么、打算存下多少。按月发钱、按周发钱都能用。<br>
           没有广告、没有账号、不联网上传，数据只存在这台设备的浏览器里。<br>
           开源在 <a class="link" href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a>，欢迎拿去改成自己的版本。
         </p></section>`
-      + `<p class="footer-note">月余 · v1.1 · 单文件版 · 所有资源已内置，断网双击也能用<br>
+      + `<p class="footer-note">月余 · v1.3 · 单文件版 · 所有资源已内置，断网双击也能用<br>
           换浏览器或清理缓存会丢数据，记得偶尔导出备份</p>`;
   }
 
@@ -931,6 +1056,8 @@ input, textarea, select { outline: none; }
   function render(opts = {}) {
     const scroller = $('#scroll');
     const top = opts.keepScroll === false ? 0 : scroller.scrollTop;
+    // 分类被删后，选中项兜底到现存分类
+    if (!catOf(ui.quickCat) && state.cats.length) ui.quickCat = state.cats[0].key;
     $('#view').innerHTML = { home: renderHome, list: renderList, wish: renderWish, me: renderMe }[ui.tab]();
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === ui.tab));
     scroller.scrollTop = top;
@@ -973,6 +1100,141 @@ input, textarea, select { outline: none; }
     state.demo = false; save();
   }
 
+  /* ---------------- 发钱周期设置面板 ---------------- */
+  function cycleModalBody() {
+    const c = state.cycle, cd = state.cycleDay;
+    const modeSeg = `<div class="segment">${[['month', '每月发'], ['week', '每周发']].map(([v, label]) =>
+      `<button class="${c === v ? 'on' : ''}" data-action="cycle-mode" data-value="${v}" type="button">${label}</button>`).join('')}</div>`;
+    let dayPick;
+    if (c === 'week') {
+      dayPick = `<div class="cycle-days">${WEEKDAYS.map((label, i) =>
+        `<button class="chip ${cd === i + 1 ? 'on' : 'line'}" data-action="cycle-day" data-value="${i + 1}" type="button">${label}</button>`).join('')}</div>`;
+    } else {
+      dayPick = `<label class="modal-label" for="cycleDayInput">每月几号发钱（1–28）</label>
+        <input class="field" id="cycleDayInput" type="number" min="1" max="28" step="1" value="${cd}" inputmode="numeric">`;
+    }
+    return `<p>生活费是按月还是按周到账？选好后，余额、日均、明细都会按你的周期算。账目都按日期存着，切换不会丢历史。</p>
+      <label class="modal-label">多久发一次钱</label>${modeSeg}
+      <label class="modal-label">${c === 'week' ? '每周几发钱' : '每月几号发钱'}</label>${dayPick}
+      <p class="hint" style="margin-top:14px">当前：${esc(cycleUnit())}预算 ${yuan(state.budget)} · ${esc(cycleStartText())}。切换周期时预算和存钱目标会按 4.35 倍自动换算，之后可以再改。</p>`;
+  }
+  function openCycleModal() {
+    openModal({ title: '你的钱多久到账一次', body: cycleModalBody(),
+                confirmText: '完成', onConfirm: (body) => {
+                  if (state.cycle === 'month') {
+                    const el = $('#cycleDayInput', body);
+                    if (el) state.cycleDay = clampCycleDay(el.value, 'month');
+                  }
+                  ui.listPeriod = currentPeriodKey();
+                  save(); render(); showToast('周期设好了，账目一笔都没丢');
+                }, kind: 'cycle' });
+  }
+  function refreshCycleModal() {
+    if (modalKind !== 'cycle' || $('#modal').hidden) return;
+    const body = $('#modalBody'), top = body.scrollTop;
+    body.innerHTML = cycleModalBody();
+    body.scrollTop = top;
+  }
+  function switchCycle(mode) {
+    if (mode === state.cycle) return;
+    // 月/周预算换算：一个月约等于 4.35 周
+    const ratio = mode === 'week' ? 1 / 4.35 : 4.35;
+    state.budget = Math.round(state.budget * ratio * 100) / 100;
+    state.savingsGoal = Math.round(state.savingsGoal * ratio * 100) / 100;
+    state.cycle = mode;
+    state.cycleDay = 1;
+    ui.listPeriod = currentPeriodKey();
+    ui.listCat = '全部';
+    save(); render(); refreshCycleModal();
+  }
+
+  /* ---------------- 分类管理面板 ---------------- */
+  function catsModalBody() {
+    const rows = state.cats.map((c, i) => {
+      const used = state.expenses.filter(e => e.category === c.key).length;
+      return `<div class="cat-row" data-i="${i}">
+        <span class="cat-swatch" style="background:${c.color}" data-action="cat-recolor" data-i="${i}" title="点一下换颜色"></span>
+        <input class="cat-name-input" type="text" maxlength="8" value="${esc(c.key)}" data-cat-index="${i}"
+          aria-label="分类名" data-action="cat-rename-input">
+        <span class="cat-used">${used ? used + ' 笔' : '未用'}</span>
+        <button class="cat-del" data-action="cat-del" data-i="${i}" aria-label="删除${esc(c.key)}" type="button">×</button>
+      </div>`;
+    }).join('');
+    const swatches = CAT_PALETTE.slice(0, 8).map(color =>
+      `<button class="accent-dot ${ui.catColor === color ? 'on' : ''}" data-action="cat-pick-color" data-color="${color}"
+        style="background:${color}" aria-label="选颜色 ${color}" type="button"></button>`).join('');
+    return `<p>分类就是记账时的选项，也是「钱花哪儿了」的统计口径。名字点一下就能改，颜色点方块换。删掉分类不会删掉已记的账。</p>
+      <label class="modal-label">现有分类（${state.cats.length} / 40）</label>
+      <div class="cat-list">${rows}</div>
+      <label class="modal-label">新增一个分类</label>
+      <div class="cat-add">
+        <span class="cat-swatch" style="background:${esc(ui.catColor)}" title="新分类颜色"></span>
+        <input class="cat-name-input" id="newCatName" type="text" maxlength="8" placeholder="比如 宠物" aria-label="新分类名字">
+        <button class="btn sm primary" data-action="cat-add" type="button">添加</button>
+      </div>
+      <div class="accent-row" style="margin-top:10px">${swatches}</div>
+      <div class="accent-extra">
+        <input class="color-input" type="color" id="newCatColorCustom" value="${esc(ui.catColor)}" aria-label="自定义新分类颜色">
+        <span class="accent-tip">也可以自己挑颜色</span></div>`;
+  }
+  function openCatsModal() {
+    openModal({ title: '管理你的分类', body: catsModalBody(),
+                confirmText: '完成', onConfirm: () => { save(); render(); }, kind: 'cats' });
+  }
+  function refreshCatsModal() {
+    if (modalKind !== 'cats' || $('#modal').hidden) return;
+    const body = $('#modalBody'), top = body.scrollTop;
+    // 先把正在编辑的输入框内容读回来，避免刷新丢失
+    body.querySelectorAll('[data-cat-index]').forEach(inp => {
+      const c = state.cats[Number(inp.dataset.catIndex)];
+      if (c && inp.value.trim()) c.key = inp.value.trim().slice(0, 8);
+    });
+    const newName = $('#newCatName', body);
+    const keepName = newName ? newName.value : '';
+    body.innerHTML = catsModalBody();
+    const restored = $('#newCatName', body);
+    if (restored) restored.value = keepName;
+    body.scrollTop = top;
+  }
+  function renameCat(index, newKey) {
+    const key = String(newKey || '').trim().slice(0, 8);
+    if (!key) { showToast('名字不能空着'); return; }
+    if (key === '全部') { showToast('「全部」是保留字，换个名字'); return; }
+    const old = state.cats[index];
+    if (!old) return;
+    if (state.cats.some((c, i) => i !== index && c.key === key)) { showToast('已经有同名分类了'); return; }
+    if (old.key === key) return;
+    const from = old.key;
+    old.key = key;
+    // 已有账目同步改成新名字，历史不丢
+    state.expenses.forEach(e => { if (e.category === from) e.category = key; });
+    if (ui.quickCat === from) ui.quickCat = key;
+    if (ui.listCat === from) ui.listCat = key;
+    save(); render(); refreshCatsModal();
+  }
+  function addCat() {
+    const name = String($('#newCatName')?.value || '').trim().slice(0, 8);
+    if (!name) { showToast('先给分类起个名字'); return; }
+    if (name === '全部' || state.cats.some(c => c.key === name)) { showToast('名字重复或是保留字，换一个'); return; }
+    if (state.cats.length >= 40) { showToast('最多 40 个分类啦'); return; }
+    state.cats.push({ key: name, color: ui.catColor });
+    save(); render(); refreshCatsModal(); showToast(`加上了「${name}」`);
+  }
+  function delCat(index) {
+    const c = state.cats[index];
+    if (!c) return;
+    const used = state.expenses.filter(e => e.category === c.key).length;
+    openModal({ title: `删掉「${esc(c.key)}」？`,
+      body: `<p>分类会从记账选项里移除。${used ? `已经记在这一类的 ${used} 笔账不会丢，仍会在明细和统计里按「${esc(c.key)}」显示。` : '这一类还没有记过账。'}</p>`,
+      confirmText: '删掉', danger: true, kind: 'cats-del',
+      onConfirm: () => {
+        const removed = state.cats.splice(index, 1)[0];
+        if (!state.cats.length) state.cats = normalizeCats([]); // 至少留一组兜底
+        if (ui.quickCat === removed.key) ui.quickCat = state.cats[0].key;
+        save(); render(); openCatsModal(); showToast('分类已移除，已记的账还在');
+      } });
+  }
+
   /* ---------------- 外观设置面板 ---------------- */
   function themeModalBody() {
     const t = state.theme;
@@ -983,7 +1245,7 @@ input, textarea, select { outline: none; }
       data-action="theme-accent" data-color="${c}" style="background:${c}" aria-label="主题色 ${c}" type="button"></button>`).join('');
     const seg = (action, options, cur) => `<div class="segment">${options.map(([v, label]) =>
       `<button class="${String(cur) === String(v) ? 'on' : ''}" data-action="${action}" data-value="${v}" type="button">${label}</button>`).join('')}</div>`;
-    const toggles = [['breakdown', '钱花哪儿了（分类占比）'], ['recent', '最近几笔'], ['saving', '每月存钱卡']]
+    const toggles = [['breakdown', '钱花哪儿了（分类占比）'], ['recent', '最近几笔'], ['saving', '存钱卡']]
       .map(([k, label]) => `<div class="toggle-row"><span>${label}</span>
         <button class="toggle ${t.show[k] ? 'on' : ''}" data-action="theme-toggle" data-key="${k}"
           aria-label="切换${label}" type="button"></button></div>`).join('');
@@ -1012,15 +1274,15 @@ input, textarea, select { outline: none; }
 
   /* ---------------- 存钱 ---------------- */
   function openSavingLog() {
-    const list = [...monthSavings(monthKey(new Date()))].sort((a, b) => b.date.localeCompare(a.date));
+    const list = [...periodSavings(currentPeriodKey())].sort((a, b) => b.date.localeCompare(a.date));
     const rows = list.length ? list.map(s => `<div class="record">
       <div class="rec-dot" style="background:var(--primary-soft);color:var(--primary-deep)">存</div>
       <div class="rec-main"><div class="rec-name">${esc(s.note || '存下一笔')}</div>
         <div class="rec-note">${esc(dayLabel(s.date))}</div></div>
       <div class="rec-amount num">${yuan(s.amount)}</div>
       <button class="rec-del" data-action="del-saving" data-id="${esc(s.id)}" aria-label="删除" type="button">×</button>
-    </div>`).join('') : '<p>这个月还没有存钱记录。</p>';
-    openModal({ title: '这个月存下的',
+    </div>`).join('') : `<p>${cycleName()}还没有存钱记录。</p>`;
+    openModal({ title: `${cycleName()}存下的`,
       body: `<p>目标 ${yuan(state.savingsGoal || 0)} · 已存 ${yuan(sum(list))}</p><div>${rows}</div>`,
       confirmText: '完成', onConfirm: () => {}, kind: 'saving' });
   }
@@ -1047,15 +1309,15 @@ input, textarea, select { outline: none; }
         if (v > 1000000) { showToast('金额看起来不太对哦'); return; }
         addExpense(Math.round(v * 100) / 100, ui.quickCat, ui.quickNote.trim());
         ui.quickAmount = ''; ui.quickNote = '';
-        render(); showToast(`记好啦 · 本月还剩 ${yuan(balanceOf(monthKey(new Date())))}`);
+        render(); showToast(`记好啦 · ${cycleShort()}还剩 ${yuan(balanceOf(currentPeriodKey()))}`);
         break;
       }
       case 'clear-demo':
         state = normalize({ ...state, expenses: [], wishes: [], savings: [], demo: false });
         save(); render(); showToast('清干净了，开始记自己的账吧'); break;
 
-      case 'month-prev': ui.listMonth = shiftMonth(ui.listMonth, -1); render(); break;
-      case 'month-next': ui.listMonth = shiftMonth(ui.listMonth, 1); render(); break;
+      case 'period-prev': ui.listPeriod = shiftPeriod(ui.listPeriod, -1); render(); break;
+      case 'period-next': ui.listPeriod = shiftPeriod(ui.listPeriod, 1); render(); break;
       case 'list-cat': ui.listCat = el.dataset.cat; render(); break;
       case 'del-expense': {
         const id = el.dataset.id, e = state.expenses.find(x => x.id === id);
@@ -1090,9 +1352,9 @@ input, textarea, select { outline: none; }
         const w = state.wishes.find(x => x.id === el.dataset.id);
         if (!w) return;
         openModal({ title: '买了就记一笔',
-          body: `<p>把「${esc(w.name)}」 ${yuan(w.price)} 记进这个月的支出？记完会从心愿清单里移走。</p>
+          body: `<p>把「${esc(w.name)}」 ${yuan(w.price)} 记进${cycleName()}的支出？记完会从心愿清单里移走。</p>
                  <label class="field-label" for="buyCat">算在哪一类</label>
-                 <select class="field" id="buyCat">${CATS.map(c => `<option value="${esc(c.key)}">${esc(c.key)}</option>`).join('')}</select>`,
+                 <select class="field" id="buyCat">${state.cats.map(c => `<option value="${esc(c.key)}"${c.key === ui.quickCat ? ' selected' : ''}>${esc(c.key)}</option>`).join('')}</select>`,
           confirmText: '记下这一笔',
           onConfirm: (body) => {
             addExpense(w.price, $('#buyCat', body).value, w.name);
@@ -1110,8 +1372,27 @@ input, textarea, select { outline: none; }
         break;
       }
 
+      case 'set-cats': openCatsModal(); break;
+      case 'cat-pick-color':
+        ui.catColor = el.dataset.color; refreshCatsModal(); break;
+      case 'cat-add': addCat(); break;
+      case 'cat-del': delCat(Number(el.dataset.i)); break;
+      case 'cat-recolor': {
+        const c = state.cats[Number(el.dataset.i)];
+        if (c) { c.color = ui.catColor; save(); refreshCatsModal(); }
+        break;
+      }
+
+      case 'set-cycle': openCycleModal(); break;
+      case 'cycle-mode': switchCycle(el.dataset.value); break;
+      case 'cycle-day':
+        state.cycleDay = Number(el.dataset.value);
+        ui.listPeriod = currentPeriodKey();
+        save(); render(); refreshCycleModal();
+        break;
+
       case 'set-saving-goal':
-        openModal({ title: '这个月打算存多少',
+        openModal({ title: `${cycleName()}打算存多少`,
           body: `<p>填一个你月底想存下的数。存一笔之后，这笔钱就从「可花余额」里移走，不再算成能花的钱。</p>
                  <input class="field" id="goalInput" type="text" inputmode="decimal" value="${state.savingsGoal || ''}" placeholder="比如 500">`,
           confirmText: '保存',
@@ -1134,7 +1415,7 @@ input, textarea, select { outline: none; }
             const v = parseFloat($('#saveAmount', body).value);
             if (!isFinite(v) || v <= 0) { showToast('先填个金额吧'); return false; }
             addSaving(Math.round(v * 100) / 100, $('#saveNote', body).value.trim());
-            render(); showToast(`存好啦 · 本月已存 ${yuan(savedOf(monthKey(new Date())))}`);
+            render(); showToast(`存好啦 · ${cycleShort()}已存 ${yuan(savedOf(currentPeriodKey()))}`);
           } });
         break;
       case 'saving-log': openSavingLog(); break;
@@ -1168,8 +1449,8 @@ input, textarea, select { outline: none; }
       }
 
       case 'set-budget':
-        openModal({ title: '每月预算',
-          body: `<p>填你一个月大概能花的钱，剩下的会自动帮你算。</p>
+        openModal({ title: `${cycleUnit()}预算`,
+          body: `<p>填你${cycleUnit()}大概能花的钱，剩下的会自动帮你算。</p>
                  <input class="field" id="budgetInput" type="text" inputmode="decimal" value="${state.budget}">`,
           confirmText: '保存',
           onConfirm: (body) => {
@@ -1247,6 +1528,10 @@ input, textarea, select { outline: none; }
     if (ev.target.id === 'customAccent' && /^#[0-9a-fA-F]{6}$/.test(ev.target.value)) {
       state.theme.accent = ev.target.value;
       save(); applyTheme(); refreshThemeModal();
+    } else if (ev.target.id === 'newCatColorCustom' && /^#[0-9a-fA-F]{6}$/.test(ev.target.value)) {
+      ui.catColor = ev.target.value; refreshCatsModal();
+    } else if (ev.target.matches?.('[data-cat-index]')) {
+      renameCat(Number(ev.target.dataset.catIndex), ev.target.value);
     }
   });
   $('#modalConfirm').addEventListener('click', () => {
