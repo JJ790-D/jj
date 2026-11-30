@@ -229,6 +229,7 @@ input, textarea, select { outline: none; }
 .balance-label { font-size: 12.5px; opacity: .86; margin: 0; }
 .balance-value { font-size: 40px; font-weight: 700; line-height: 1.2; margin: 6px 0 2px; }
 .balance-meta { font-size: 12px; opacity: .86; margin: 0; }
+.carry-tag { display: inline-block; margin: 0 3px; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.34); font-size: 11px; opacity: 1; }
 .progress { height: 8px; border-radius: 99px; background: rgba(255,255,255,.24); overflow: hidden; margin: 18px 0 10px; }
 .progress > i { display: block; height: 100%; border-radius: 99px; background: rgba(255,255,255,.95); }
 .balance-foot { display: flex; justify-content: space-between; font-size: 12px; opacity: .92; }
@@ -282,6 +283,39 @@ input, textarea, select { outline: none; }
 .rec-amount { font-size: 14.5px; font-weight: 700; white-space: nowrap; }
 .rec-del { flex: none; width: 24px; height: 24px; border-radius: 8px; color: var(--muted); display: grid; place-items: center; font-size: 16px; line-height: 1; }
 .rec-del:active { background: var(--coral-soft); color: var(--coral); }
+
+/* ---------- 日历视图（明细页） ---------- */
+.calendar { padding: 15px 14px 13px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.cal-title { font-size: 15px; font-weight: 700; }
+.cal-nav {
+  width: 32px; height: 32px; flex: none; border-radius: 10px;
+  background: var(--surface-soft); color: var(--ink-2); display: grid; place-items: center;
+}
+.cal-nav:active { background: var(--primary-soft); color: var(--primary-deep); }
+.cal-nav svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-week { margin-bottom: 5px; }
+.cal-week span { text-align: center; font-size: 11px; color: var(--muted); padding: 3px 0; }
+.cal-cell {
+  position: relative; overflow: hidden; aspect-ratio: 1 / 1.04; min-height: 44px;
+  border-radius: 11px; border: 1px solid transparent; background: var(--surface-soft);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 2px 0; color: var(--ink-2); font-size: 12.5px;
+}
+.cal-cell.blank { background: transparent; pointer-events: none; }
+.cal-cell.has { background: var(--surface); }
+.cal-cell.in-period { border-color: var(--tint-line); }
+.cal-cell.today .cal-num { color: var(--primary-deep); font-weight: 800; }
+.cal-cell.sel { background: var(--primary); border-color: var(--primary); }
+.cal-cell:active { transform: scale(.95); }
+.cal-heat { position: absolute; left: 7px; right: 7px; bottom: 3px; height: 3px; border-radius: 99px; background: var(--primary); pointer-events: none; }
+.cal-cell.sel .cal-heat { background: var(--on-primary); }
+.cal-num, .cal-amt { position: relative; z-index: 1; line-height: 1.2; }
+.cal-amt { font-size: 9.5px; font-weight: 700; margin-top: 1px; color: var(--ink-2); }
+.cal-cell.sel .cal-num, .cal-cell.sel .cal-amt { color: var(--on-primary); }
+.cal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.cal-foot .hint { font-size: 10.5px; }
 
 /* ---------- 空状态 ---------- */
 .empty { text-align: center; padding: 30px 16px 26px; color: var(--muted); }
@@ -508,6 +542,7 @@ input, textarea, select { outline: none; }
   const fmt = n => Math.abs(Number(n) || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const yuan = n => '¥' + fmt(n);
   const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const monthKeyOf = ds => String(ds || '').slice(0, 7);
   const today = () => isoDay(new Date());
   const dayLabel = ds => `${Number(ds.slice(5, 7))} 月 ${Number(ds.slice(8, 10))} 日`;
   const sum = arr => arr.reduce((a, b) => a + (Number(b.amount ?? b.price) || 0), 0);
@@ -553,6 +588,31 @@ input, textarea, select { outline: none; }
     else d.setMonth(d.getMonth() + delta);
     return isoDay(d);
   }
+  // 日历辅助：日历始终按自然月展示，周期（月/周）只决定默认看哪一期
+  function shiftMonth(mk, delta) {
+    const [y, m] = String(mk).split('-').map(Number);
+    const d = new Date(y, (m || 1) - 1 + delta, 1);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  }
+  const monthLabel = mk => {
+    const [y, m] = String(mk).split('-').map(Number);
+    return `${y} 年 ${m} 月`;
+  };
+  function calendarCells(mk) {
+    const [y, m] = String(mk).split('-').map(Number);
+    const first = new Date(y, m - 1, 1);
+    const offset = (first.getDay() + 6) % 7;          // 周一开头
+    const total = new Date(y, m, 0).getDate();
+    const cells = Array(offset).fill(null);
+    for (let d = 1; d <= total; d++) cells.push(`${mk}-${pad(d)}`);
+    while (cells.length % 7) cells.push(null);
+    return cells;
+  }
+  const compactAmount = n => {
+    const v = Number(n) || 0;
+    if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, '');
+  };
   const periodLength = key => Math.round((nextPeriodStart(key) - parseDay(key)) / DAY);
   const daysLeftInCycle = () => Math.max(1, Math.round((nextPeriodStart(currentPeriodKey()) - parseDay(today())) / DAY));
   function daysElapsed(key) {
@@ -654,7 +714,8 @@ input, textarea, select { outline: none; }
   function blankState() {
     return { version: 2, cycle: 'month', cycleDay: 1,
              cats: DEFAULT_CATS.map(c => ({ ...c })),
-             budget: 2000, savingsGoal: 0, expenses: [], wishes: [], savings: [],
+             budget: 2000, savingsGoal: 0, carryOver: true,
+             expenses: [], wishes: [], savings: [],
              demo: false, invite: makeInvite(), theme: defaultTheme() };
   }
   function demoData() {
@@ -703,6 +764,7 @@ input, textarea, select { outline: none; }
       cats: normalizeCats(s.cats),
       budget: Number(s.budget) > 0 ? Number(s.budget) : 2000,
       savingsGoal: Number(s.savingsGoal) > 0 ? Number(s.savingsGoal) : 0,
+      carryOver: s.carryOver !== false,   // 旧数据默认开启超支结转，可在「我的」里关掉
       expenses: (s.expenses || []).filter(e => e && Number(e.amount) > 0).map(e => ({
         id: e.id || uid(), amount: Number(e.amount) || 0,
         // 不再强制改成「日用」：自定义 / 已删分类的历史账目都按原名保留
@@ -741,23 +803,56 @@ input, textarea, select { outline: none; }
     return fresh;
   }
   function save(s = state) {
+    clearCarryCache();               // 账目 / 预算一变，结转链要重算
     try { localStorage.setItem(KEY, JSON.stringify(s)); }
     catch (err) { showToast('保存失败，浏览器存储可能不可用'); }
   }
+
+  // 超支结转的缓存（放在 state 之前初始化，保证 load() 里调用 save 时不会踩到 TDZ）
+  let carryCache = null;
+  function clearCarryCache() { carryCache = null; }
 
   let state = load();
   const initialHash = location.hash.slice(1);
   const ui = {
     tab: ['home', 'list', 'wish', 'me'].includes(initialHash) ? initialHash : 'home',
     quickCat: '食堂', quickAmount: '', quickNote: '', catColor: CAT_PALETTE[0],
-    listPeriod: currentPeriodKey(), listCat: '全部',
+    listPeriod: currentPeriodKey(), listCat: '全部', calDay: null,
   };
 
   const periodExpenses = pk => state.expenses.filter(e => periodKeyOf(e.date) === pk);
   const periodSavings = pk => state.savings.filter(s => periodKeyOf(s.date) === pk);
   const spentOf = pk => sum(periodExpenses(pk));
   const savedOf = pk => sum(periodSavings(pk));
-  const balanceOf = pk => state.budget - spentOf(pk) - savedOf(pk);
+
+  /* ---------- 超支结转 ----------
+   * 规则：某期花超了（余额为负），超出的部分从下一期预算里扣掉。
+   * 只继承紧邻上一期的超支：中间只要有一期没超支，债就清零，不会越滚越大。
+   * 账目仍按日期原样存，结转只是算余额的口径 —— 关掉开关，账一笔不少。
+   */
+  function earliestPeriodKey() {
+    const dates = [...state.expenses.map(e => e.date), ...state.savings.map(s => s.date)].sort();
+    return dates.length ? periodKeyOf(dates[0]) : currentPeriodKey();
+  }
+  // pk 这一期开局时背着的欠款（来自紧邻上一期的超支）
+  function carryInto(pk) {
+    if (!state.carryOver) return 0;
+    if (!carryCache) carryCache = new Map();
+    if (carryCache.has(pk)) return carryCache.get(pk);
+    const start = earliestPeriodKey();
+    let debt = 0, k = start, guard = 0;
+    carryCache.set(start, 0);
+    while (k < pk && guard++ < 800) {          // periodKey 是日期串，字典序即时间序
+      const avail = state.budget - debt;       // 本期真正能花的钱（已扣上期欠债）
+      const bal = avail - spentOf(k) - savedOf(k);
+      debt = bal < 0 ? -bal : 0;               // 下一期背的债 = 本期超支额；没超支就清零
+      k = shiftPeriod(k, 1);
+      carryCache.set(k, debt);
+    }
+    return carryCache.get(pk) ?? debt;
+  }
+  const effectiveBudgetOf = pk => state.budget - carryInto(pk);
+  const balanceOf = pk => effectiveBudgetOf(pk) - spentOf(pk) - savedOf(pk);
   const ageDays = iso => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
 
   /* ---------- 主题：全部靠 CSS 变量，切换不需要重绘页面 ---------- */
@@ -804,14 +899,14 @@ input, textarea, select { outline: none; }
       <p class="empty-title">${esc(title)}</p><p class="empty-desc">${esc(desc)}</p>
     </div>`;
   }
-  function categoryBreakdown(pk) {
-    const rows = periodExpenses(pk);
+  function categoryBreakdownOf(rows) {
     return usedCatKeys().map(key => {
       const st = catStyle(key);
       return { key, color: st.color, soft: st.soft,
                value: sum(rows.filter(e => e.category === key)) };
     }).filter(c => c.value > 0).sort((a, b) => b.value - a.value);
   }
+  const categoryBreakdown = pk => categoryBreakdownOf(periodExpenses(pk));
 
   /* ---------------- 首页 ---------------- */
   function savingCard(pk) {
@@ -844,8 +939,9 @@ input, textarea, select { outline: none; }
     const now = new Date(), pk = currentPeriodKey();
     const list = periodExpenses(pk);
     const spent = spentOf(pk), saved = savedOf(pk), left = balanceOf(pk);
+    const carry = carryInto(pk), effBudget = effectiveBudgetOf(pk);
     const used = spent + saved;
-    const pct = state.budget > 0 ? Math.min(100, used / state.budget * 100) : 0;
+    const pct = effBudget > 0 ? Math.min(100, used / effBudget * 100) : 0;
     const daily = Math.max(0, left / daysLeftInCycle());
     const over = left < 0;
     const breakdown = categoryBreakdown(pk);
@@ -882,10 +978,10 @@ input, textarea, select { outline: none; }
       + `<section class="balance ${over ? 'over' : ''}">
           <p class="balance-label">${esc(cycleName())}还剩</p>
           <div class="balance-value num">${over ? '-' : ''}${yuan(left)}</div>
-          <p class="balance-meta">预算 ${yuan(state.budget)} · 已花 ${yuan(spent)}${saved > 0 ? ` · 已存 ${yuan(saved)}` : ''}</p>
+          <p class="balance-meta">预算 ${yuan(effBudget)}${carry > 0 ? `<span class="carry-tag">已扣上期超支 ${yuan(carry)}</span>` : ''} · 已花 ${yuan(spent)}${saved > 0 ? ` · 已存 ${yuan(saved)}` : ''}</p>
           <div class="progress"><i style="width:${pct.toFixed(1)}%"></i></div>
           <div class="balance-foot"><span>${state.cycle === 'week' ? `本周还剩 ${daysLeftInCycle()} 天` : `还剩 ${daysLeftInCycle()} 天`}</span>
-            <span>${over ? `慢慢来，${cycleNext()}重新出发` : `每天约 ${yuan(daily)}`}</span></div>
+            <span>${over ? `${cycleNext()}预算会少 ${yuan(-left)}` : `每天约 ${yuan(daily)}`}</span></div>
         </section>`
       + `<section class="card">
           <div class="row between"><div><h2 class="card-title">刚付完钱？</h2><p class="card-sub">手动记一笔，三秒搞定</p></div></div>
@@ -915,13 +1011,49 @@ input, textarea, select { outline: none; }
   }
 
   /* ---------------- 明细 ---------------- */
+  function calendarCard(mk) {
+    const daily = new Map();
+    state.expenses.forEach(e => {
+      if (monthKeyOf(e.date) !== mk) return;
+      daily.set(e.date, (daily.get(e.date) || 0) + e.amount);
+    });
+    const max = Math.max(1, ...daily.values());
+    const weekHead = ['一', '二', '三', '四', '五', '六', '日'].map(w => `<span>${w}</span>`).join('');
+    const grid = calendarCells(mk).map(ds => {
+      if (!ds) return '<span class="cal-cell blank" aria-hidden="true"></span>';
+      const v = daily.get(ds) || 0;
+      const level = v ? Math.min(4, Math.max(1, Math.ceil(v / max * 4))) : 0;
+      const cls = ['cal-cell', v ? 'has' : '', ui.calDay === ds ? 'sel' : '',
+                   ds === today() ? 'today' : '', periodKeyOf(ds) === ui.listPeriod ? 'in-period' : '']
+                  .filter(Boolean).join(' ');
+      return `<button type="button" class="${cls}" data-action="cal-day" data-day="${ds}"
+        aria-label="${esc(dayLabel(ds))}${v ? ' 花了 ' + yuan(v) : ' 没有支出'}">
+        ${v ? `<i class="cal-heat" style="opacity:${(0.22 + level * 0.19).toFixed(2)}"></i>` : ''}
+        <span class="cal-num">${Number(ds.slice(8))}</span>
+        ${v ? `<span class="cal-amt num">${esc(compactAmount(v))}</span>` : ''}
+      </button>`;
+    }).join('');
+    return `<section class="card calendar">
+      <div class="cal-head">
+        <button class="cal-nav" data-action="cal-prev" aria-label="上个月" type="button"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+        <div style="text-align:center"><div class="cal-title">${esc(monthLabel(mk))}</div><div class="hint">点日期看当天花了多少</div></div>
+        <button class="cal-nav" data-action="cal-next" aria-label="下个月" type="button"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+      </div>
+      <div class="cal-week">${weekHead}</div>
+      <div class="cal-grid">${grid}</div>
+      <div class="cal-foot"><span class="hint">颜色越深，当天花得越多</span>
+        <button class="link" data-action="cal-today" type="button">回到今天</button></div>
+    </section>`;
+  }
+
   function renderList() {
-    const pk = ui.listPeriod;
-    const all = periodExpenses(pk);
-    const list = (ui.listCat === '全部' ? all : all.filter(e => e.category === ui.listCat))
+    const pk = ui.listPeriod, day = ui.calDay;
+    const scopeRows = day ? state.expenses.filter(e => e.date === day) : periodExpenses(pk);
+    const list = (ui.listCat === '全部' ? scopeRows : scopeRows.filter(e => e.category === ui.listCat))
       .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
-    const spent = sum(all), saved = savedOf(pk);
-    const top = categoryBreakdown(pk)[0];
+    const spent = sum(scopeRows), saved = savedOf(pk);
+    const carry = carryInto(pk), effBudget = effectiveBudgetOf(pk);
+    const top = categoryBreakdownOf(scopeRows)[0];
     const daysForAvg = daysElapsed(pk);
 
     const filters = ['全部', ...usedCatKeys()].map(k =>
@@ -939,7 +1071,7 @@ input, textarea, select { outline: none; }
       let label = dayLabel(g.date);
       if (g.date === today()) label = '今天 · ' + label;
       else if (g.date === isoDay(y)) label = '昨天 · ' + label;
-      return `<div class="day-label">${esc(label)}</div><section class="card tight">${g.rows.map(e => {
+      return `${day ? '' : `<div class="day-label">${esc(label)}</div>`}<section class="card tight">${g.rows.map(e => {
         const c = catStyle(e.category);
         return `<div class="record">
           <div class="rec-dot" style="background:${c.soft};color:${c.color}">${esc(e.category)}</div>
@@ -951,29 +1083,36 @@ input, textarea, select { outline: none; }
       }).join('')}</section>`;
     }).join('');
 
-    return head('花了什么 · 花了多少', `${cycleName()}花了什么`, '每一笔都在这里，随时可以改',
-      `<button class="icon-btn solid" data-action="go-home" aria-label="记一笔" type="button">
-        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`)
-      + `<div class="row between gap8" style="margin-bottom:12px">
-          <button class="icon-btn" data-action="period-prev" aria-label="上一${esc(cycleUnit())}" type="button"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
-          <div style="text-align:center"><div class="strong" style="font-size:15px">${esc(periodLabel(pk))}</div><div class="hint">按日期从新到旧</div></div>
-          <button class="icon-btn" data-action="period-next" aria-label="下一${esc(cycleUnit())}" type="button"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
-        </div>`
-      + `<section class="card">
-          <p class="card-sub" style="margin:0">${esc(cycleShort())}一共花了</p>
+    const summary = day
+      ? `<section class="card">
+          <p class="card-sub" style="margin:0">${esc(dayLabel(day))} · 这天一共花了</p>
           <div class="num" style="font-size:32px;font-weight:700;margin:4px 0 10px">${yuan(spent)}</div>
           <div class="row between" style="border-top:1px solid var(--divider);padding-top:10px">
-            <span class="hint">共 ${all.length} 笔</span><span class="hint">日均 ${yuan(spent / daysForAvg)}</span></div>
-          ${saved > 0 ? `<div class="hint" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--divider)">${esc(cycleShort())}存下 ${yuan(saved)} · 不算消费</div>` : ''}
+            <span class="hint">共 ${scopeRows.length} 笔</span>
+            <button class="link" data-action="cal-clear" type="button">看整个${esc(cycleShort())} →</button></div>
         </section>`
+      : `<section class="card">
+          <p class="card-sub" style="margin:0">${esc(periodLabel(pk))} · 一共花了</p>
+          <div class="num" style="font-size:32px;font-weight:700;margin:4px 0 10px">${yuan(spent)}</div>
+          <div class="row between" style="border-top:1px solid var(--divider);padding-top:10px">
+            <span class="hint">共 ${scopeRows.length} 笔</span><span class="hint">日均 ${yuan(spent / daysForAvg)}</span></div>
+          ${carry > 0 ? `<div class="hint" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--divider)">本期预算 ${yuan(effBudget)} · 已扣上期超支 ${yuan(carry)}</div>` : ''}
+          ${saved > 0 ? `<div class="hint" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--divider)">${esc(cycleShort())}存下 ${yuan(saved)} · 不算消费</div>` : ''}
+        </section>`;
+
+    return head('花了什么 · 花了多少', `${cycleName()}花了什么`, '像日历一样翻，点日期看当天花了多少',
+      `<button class="icon-btn solid" data-action="go-home" aria-label="记一笔" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`)
+      + calendarCard(monthKeyOf(pk))
+      + summary
       + `<div class="chips chips-scroll" style="margin-bottom:4px">${filters}</div>`
       + (list.length ? groupHtml : `<section class="card">${empty(
-          ui.listCat === '全部' ? `${cycleName()}还没有记录` : `还没有「${ui.listCat}」的记录`,
-          '回到首页记一笔，或者换个分类看看。')}</section>`)
+          day ? '这天还没有记录' : ui.listCat === '全部' ? `${cycleName()}还没有记录` : `还没有「${ui.listCat}」的记录`,
+          '换一天点一下，或者回到首页记一笔。')}</section>`)
       + (top ? `<section class="card tight" style="background:var(--primary-soft);border-color:var(--tint-line)">
           <div class="card-title" style="font-size:13px">${esc(top.key)}花得最多 · ${yuan(top.value)}</div>
-          <p class="card-sub">${esc(cycleName())}节奏自己把握就好，不用跟谁比</p></section>` : '')
-      + `<p class="footer-note">点右侧 × 可以删掉记错的一笔</p>`;
+          <p class="card-sub">${day ? '这一天的开销节奏' : `${cycleName()}节奏自己把握就好，不用跟谁比`}</p></section>` : '')
+      + `<p class="footer-note">点日历上的日期看当天 · 点记录右侧 × 可以删账</p>`;
   }
 
   /* ---------------- 想买 ---------------- */
@@ -1019,6 +1158,7 @@ input, textarea, select { outline: none; }
     const iconTrash = '<path d="M5 7h14M9 7V4.5h6V7m-8 0 1 13h8l1-13M10 11v5M14 11v5"/>';
     const iconCycle = '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"/><path d="M12 8v4l3 2"/>';
     const iconTag = '<path d="M20.6 13.4 12 22l-9-9V4h9l8.6 8.6a1.4 1.4 0 0 1 0 2Z"/><circle cx="7.5" cy="7.5" r="1.4"/>';
+    const iconCarry = '<path d="M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3"/>';
     const offline = false;
 
     return head('给朋友也用上', '给朋友也用上', '不用注册，发个链接就行')
@@ -1036,6 +1176,7 @@ input, textarea, select { outline: none; }
           ${item(iconTag, '分类管理', '增删改名改色，记账选项随你定', 'set-cats', `${state.cats.length} 类`)}
           ${item(iconCycle, '发钱周期', `${cycleUnit()}发一次 · ${esc(cycleStartText())}`, 'set-cycle', cycleUnit())}
           ${item(iconBudget, `${cycleUnit()}预算`, '按自己的生活费改，切周期会按比例换算', 'set-budget', yuan(state.budget))}
+          ${item(iconCarry, '超支自动结转', '花超的钱从下期预算扣掉，不累积', 'toggle-carry', state.carryOver ? '已开启' : '已关闭')}
           ${item(iconPig, `${cycleUnit()}存钱目标`, '打算存下的钱，会从可花余额里扣掉', 'set-saving-goal', state.savingsGoal ? yuan(state.savingsGoal) : '未设置')}
           ${item(iconDown, '导出我的数据', '存成 JSON 备份，换手机也不丢', 'export')}
           ${item(iconUp, '导入数据', '从备份文件恢复（含外观设置）', 'import')}
@@ -1044,11 +1185,11 @@ input, textarea, select { outline: none; }
         </section>`
       + `<h2 class="section-title">关于</h2>
         <section class="card tight"><p class="card-sub" style="line-height:1.8;margin:0">
-          月余是一个给大学生用的手机记账清单：本期还剩多少、钱花哪儿了、还想要买什么、打算存下多少。按月发钱、按周发钱都能用。<br>
+          月余是一个给大学生用的手机记账清单：本期还剩多少、钱花哪儿了、还想要买什么、打算存下多少。按月发钱、按周发钱都能用；花超了下期预算会自动扣掉（可在「我的」里关）。<br>
           没有广告、没有账号、不联网上传，数据只存在这台设备的浏览器里。<br>
           开源在 <a class="link" href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a>，欢迎拿去改成自己的版本。
         </p></section>`
-      + `<p class="footer-note">月余 · v1.3 · 单文件版 · 所有资源已内置，断网双击也能用<br>
+      + `<p class="footer-note">月余 · v1.5 · 单文件版 · 所有资源已内置，断网双击也能用<br>
           换浏览器或清理缓存会丢数据，记得偶尔导出备份</p>`;
   }
 
@@ -1126,6 +1267,7 @@ input, textarea, select { outline: none; }
                     if (el) state.cycleDay = clampCycleDay(el.value, 'month');
                   }
                   ui.listPeriod = currentPeriodKey();
+                  ui.calDay = null;
                   save(); render(); showToast('周期设好了，账目一笔都没丢');
                 }, kind: 'cycle' });
   }
@@ -1145,6 +1287,7 @@ input, textarea, select { outline: none; }
     state.cycleDay = 1;
     ui.listPeriod = currentPeriodKey();
     ui.listCat = '全部';
+    ui.calDay = null;
     save(); render(); refreshCycleModal();
   }
 
@@ -1316,8 +1459,23 @@ input, textarea, select { outline: none; }
         state = normalize({ ...state, expenses: [], wishes: [], savings: [], demo: false });
         save(); render(); showToast('清干净了，开始记自己的账吧'); break;
 
-      case 'period-prev': ui.listPeriod = shiftPeriod(ui.listPeriod, -1); render(); break;
-      case 'period-next': ui.listPeriod = shiftPeriod(ui.listPeriod, 1); render(); break;
+      case 'period-prev':
+      case 'period-next':
+        ui.listPeriod = shiftPeriod(ui.listPeriod, action === 'period-next' ? 1 : -1);
+        ui.calDay = null; render(); break;
+      case 'cal-prev':
+      case 'cal-next': {
+        const mk = shiftMonth(monthKeyOf(ui.listPeriod), action === 'cal-next' ? 1 : -1);
+        ui.listPeriod = periodKeyOf(mk + '-15');   // 用月中那天定位新周期，月/周都合理
+        ui.calDay = null; render(); break;
+      }
+      case 'cal-day':
+        ui.calDay = ui.calDay === el.dataset.day ? null : el.dataset.day;
+        render(); break;
+      case 'cal-clear': ui.calDay = null; render(); break;
+      case 'cal-today':
+        ui.listPeriod = currentPeriodKey(); ui.calDay = null;
+        render({ keepScroll: false }); break;
       case 'list-cat': ui.listCat = el.dataset.cat; render(); break;
       case 'del-expense': {
         const id = el.dataset.id, e = state.expenses.find(x => x.id === id);
@@ -1388,7 +1546,14 @@ input, textarea, select { outline: none; }
       case 'cycle-day':
         state.cycleDay = Number(el.dataset.value);
         ui.listPeriod = currentPeriodKey();
+        ui.calDay = null;
         save(); render(); refreshCycleModal();
+        break;
+
+      case 'toggle-carry':
+        state.carryOver = !state.carryOver;
+        save(); render();
+        showToast(state.carryOver ? '已开启 · 花超的钱下期自动扣' : '已关闭 · 每期各算各的');
         break;
 
       case 'set-saving-goal':
@@ -1483,6 +1648,7 @@ input, textarea, select { outline: none; }
           confirmText: '载入示例',
           onConfirm: () => {
             state = normalize({ ...blankState(), ...demoData(), invite: state.invite, theme: state.theme });
+            ui.calDay = null;
             save(); applyTheme(); render(); showToast('示例数据载入了');
           } });
         break;
@@ -1553,7 +1719,7 @@ input, textarea, select { outline: none; }
       openModal({ title: '导入备份？',
         body: `<p>会覆盖现在的 ${state.expenses.length} 笔流水和 ${state.wishes.length} 件心愿，界面设置也会一起恢复。</p>`,
         confirmText: '导入', danger: true,
-        onConfirm: () => { state = normalize(data); save(); applyTheme(); render(); showToast('导入好了'); } });
+        onConfirm: () => { state = normalize(data); ui.calDay = null; save(); applyTheme(); render(); showToast('导入好了'); } });
     };
     reader.readAsText(file);
     ev.target.value = '';
