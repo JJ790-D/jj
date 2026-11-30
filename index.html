@@ -287,7 +287,10 @@ input, textarea, select { outline: none; }
 /* ---------- 日历视图（明细页） ---------- */
 .calendar { padding: 15px 14px 13px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-.cal-title { font-size: 15px; font-weight: 700; }
+.cal-title { font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px; }
+.cal-title svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cal-title:active { color: var(--primary-deep); }
+.list-view-seg { margin-bottom: 12px; }
 .cal-nav {
   width: 32px; height: 32px; flex: none; border-radius: 10px;
   background: var(--surface-soft); color: var(--ink-2); display: grid; place-items: center;
@@ -316,6 +319,42 @@ input, textarea, select { outline: none; }
 .cal-cell.sel .cal-num, .cal-cell.sel .cal-amt { color: var(--on-primary); }
 .cal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .cal-foot .hint { font-size: 10.5px; }
+
+/* ---------- 月份快跳 ---------- */
+.pick-year { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pick-year b { font-size: 15px; }
+.month-picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.month-cell {
+  min-height: 62px; border-radius: 12px; background: var(--surface-soft);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 1px solid transparent;
+}
+.month-cell b { font-size: 12.5px; color: var(--ink-2); }
+.month-cell span { font-size: 10.5px; color: var(--muted); }
+.month-cell.has { background: var(--primary-soft); }
+.month-cell.has span { color: var(--primary-deep); font-weight: 700; }
+.month-cell.on { border-color: var(--primary); }
+.month-cell:active { transform: scale(.96); }
+
+/* ---------- 年度总结 ---------- */
+.year-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; align-items: end; margin: 6px 0 2px; }
+.year-bar { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.bar-amt { font-size: 8px; color: var(--muted); height: 11px; white-space: nowrap; }
+.bar-track {
+  width: 100%; height: 96px; display: flex; align-items: flex-end; justify-content: center;
+  background: var(--surface-soft); border-radius: 6px 6px 4px 4px; overflow: hidden;
+}
+.bar-track i { display: block; width: 100%; background: var(--primary); border-radius: 5px 5px 3px 3px; }
+.year-bar.cur .bar-track i { background: var(--primary-deep); }
+.bar-month { font-size: 10px; color: var(--muted); }
+.year-bar.cur .bar-month { color: var(--primary-deep); font-weight: 700; }
+.year-bar:active .bar-track { outline: 2px solid var(--primary); }
+.year-hero { background: linear-gradient(150deg, var(--primary-soft), var(--surface)); }
+.year-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+.year-stat { background: var(--surface-soft); border-radius: 12px; padding: 10px 12px; }
+.year-stat.wide { grid-column: 1 / -1; }
+.year-stat span { display: block; font-size: 11px; color: var(--muted); }
+.year-stat b { font-size: 14px; font-weight: 700; }
 
 /* ---------- 空状态 ---------- */
 .empty { text-align: center; padding: 30px 16px 26px; color: var(--muted); }
@@ -818,6 +857,8 @@ input, textarea, select { outline: none; }
     tab: ['home', 'list', 'wish', 'me'].includes(initialHash) ? initialHash : 'home',
     quickCat: '食堂', quickAmount: '', quickNote: '', catColor: CAT_PALETTE[0],
     listPeriod: currentPeriodKey(), listCat: '全部', calDay: null,
+    listView: 'cal', year: Number(monthKeyOf(currentPeriodKey()).slice(0, 4)),
+    pickYear: Number(monthKeyOf(currentPeriodKey()).slice(0, 4)),
   };
 
   const periodExpenses = pk => state.expenses.filter(e => periodKeyOf(e.date) === pk);
@@ -1036,7 +1077,11 @@ input, textarea, select { outline: none; }
     return `<section class="card calendar">
       <div class="cal-head">
         <button class="cal-nav" data-action="cal-prev" aria-label="上个月" type="button"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
-        <div style="text-align:center"><div class="cal-title">${esc(monthLabel(mk))}</div><div class="hint">点日期看当天花了多少</div></div>
+        <div style="text-align:center">
+          <button class="cal-title" data-action="pick-month" type="button">${esc(monthLabel(mk))}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="hint">点日期看当天 · 点标题跳月份</div>
+        </div>
         <button class="cal-nav" data-action="cal-next" aria-label="下个月" type="button"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
       </div>
       <div class="cal-week">${weekHead}</div>
@@ -1046,7 +1091,112 @@ input, textarea, select { outline: none; }
     </section>`;
   }
 
+  /* ---------- 月份快跳 / 年度总结 ---------- */
+  function listViewSeg() {
+    return `<div class="segment list-view-seg">${[['cal', '月历'], ['year', '年度总结']]
+      .map(([v, label]) => `<button class="${ui.listView === v ? 'on' : ''}" data-action="list-view"
+        data-value="${v}" type="button">${label}</button>`).join('')}</div>`;
+  }
+
+  function monthPickerBody() {
+    const y = ui.pickYear;
+    const monthly = new Map();
+    state.expenses.forEach(e => {
+      if (e.date.slice(0, 4) !== String(y)) return;
+      const mk = monthKeyOf(e.date);
+      monthly.set(mk, (monthly.get(mk) || 0) + e.amount);
+    });
+    const cells = Array.from({ length: 12 }, (_, i) => {
+      const mk = `${y}-${pad(i + 1)}`, v = monthly.get(mk) || 0;
+      const on = mk === monthKeyOf(ui.listPeriod);
+      return `<button type="button" class="month-cell ${v ? 'has' : ''} ${on ? 'on' : ''}"
+        data-action="pick-month-go" data-month="${mk}" aria-label="${y}年${i + 1}月 ${v ? yuan(v) : '没有支出'}">
+        <b>${i + 1} 月</b><span class="num">${v ? esc(compactAmount(v)) : '—'}</span></button>`;
+    }).join('');
+    return `<div class="pick-year">
+        <button class="cal-nav" data-action="pick-year" data-delta="-1" aria-label="上一年" type="button"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+        <b>${y} 年</b>
+        <button class="cal-nav" data-action="pick-year" data-delta="1" aria-label="下一年" type="button"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+      </div>
+      <p class="hint" style="margin:8px 0 10px">点月份直接跳过去，不用一页页翻。</p>
+      <div class="month-picker-grid">${cells}</div>`;
+  }
+  function openMonthPicker() {
+    ui.pickYear = Number(monthKeyOf(ui.listPeriod).slice(0, 4)) || new Date().getFullYear();
+    openModal({ title: '跳到哪个月', body: monthPickerBody(),
+                confirmText: '完成', onConfirm: () => {}, kind: 'month-picker' });
+  }
+  function refreshMonthPicker() {
+    if (modalKind !== 'month-picker' || $('#modal').hidden) return;
+    const body = $('#modalBody'), top = body.scrollTop;
+    body.innerHTML = monthPickerBody();
+    body.scrollTop = top;
+  }
+
+  function renderYear() {
+    const y = ui.year;
+    const rows = state.expenses.filter(e => e.date.slice(0, 4) === String(y));
+    const savedRows = state.savings.filter(s => s.date.slice(0, 4) === String(y));
+    const total = sum(rows), saved = sum(savedRows);
+    const months = Array.from({ length: 12 }, (_, i) =>
+      sum(rows.filter(e => Number(e.date.slice(5, 7)) === i + 1)));
+    const max = Math.max(1, ...months);
+    const withData = months.filter(v => v > 0).length;
+    const monthAvg = withData ? total / withData : 0;
+    const topMonth = total > 0 ? months.indexOf(Math.max(...months)) : -1;
+    const breakdown = categoryBreakdownOf(rows);
+    const topCats = breakdown.slice(0, 5);
+    const nowY = new Date().getFullYear(), nowM = new Date().getMonth() + 1;
+    const topSum = sum(topCats);
+    const stack = topCats.length ? `<div class="stack">${topCats.map(c =>
+      `<i style="width:${(c.value / topSum * 100).toFixed(2)}%;background:${c.color}"></i>`).join('')}</div>` : '';
+    const legend = topCats.length ? topCats.map(c => `<div class="legend">
+      <i class="dot" style="background:${c.color}"></i><span class="name">${esc(c.key)}</span>
+      <span class="val num">${yuan(c.value)}</span><span class="pct num">${Math.round(c.value / total * 100)}%</span>
+    </div>`).join('') : `<p class="mini">这一年还没有支出记录。</p>`;
+    const bars = months.map((v, i) => {
+      const h = v > 0 ? Math.max(6, v / max * 100) : 0;
+      const cur = y === nowY && i + 1 === nowM;
+      return `<button type="button" class="year-bar ${v ? 'has' : ''} ${cur ? 'cur' : ''}"
+        data-action="year-month" data-month="${y}-${pad(i + 1)}"
+        aria-label="${y}年${i + 1}月 花了${yuan(v)}">
+        <span class="bar-amt num">${v ? esc(compactAmount(v)) : ''}</span>
+        <span class="bar-track"><i style="height:${h.toFixed(1)}%"></i></span>
+        <span class="bar-month">${i + 1}</span>
+      </button>`;
+    }).join('');
+
+    return head('花了什么 · 花了多少', `${y} 年度总结`, '一年花了多少，点柱子跳到那个月',
+      `<button class="icon-btn solid" data-action="go-home" aria-label="记一笔" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`)
+      + listViewSeg()
+      + `<section class="card calendar">
+          <div class="cal-head">
+            <button class="cal-nav" data-action="year-prev" aria-label="上一年" type="button"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+            <div style="text-align:center"><div class="cal-title">${y} 年</div><div class="hint">点柱子看那个月的账</div></div>
+            <button class="cal-nav" data-action="year-next" aria-label="下一年" type="button"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+          </div>
+          <div class="year-bars">${bars}</div>
+          <div class="cal-foot"><span class="hint">${rows.length} 笔 · 存下 ${yuan(saved)} 不算消费</span>
+            <button class="link" data-action="year-today" type="button">回到今年</button></div>
+        </section>`
+      + `<section class="card year-hero">
+          <p class="card-sub" style="margin:0">${y} 年一共花了</p>
+          <div class="num" style="font-size:34px;font-weight:700;margin:4px 0 6px">${yuan(total)}</div>
+          <p class="hint" style="margin:0">${withData ? `有记账的月份月均 ${yuan(monthAvg)}` : '还没有记录'}${topMonth >= 0 ? ` · 花得最多是 ${topMonth + 1} 月 ${yuan(months[topMonth])}` : ''}</p>
+        </section>`
+      + `<div class="year-stats">
+          <div class="year-stat"><span>全年存下</span><b class="num">${yuan(saved)}</b></div>
+          <div class="year-stat"><span>记账笔数</span><b class="num">${rows.length} 笔</b></div>
+          <div class="year-stat wide"><span>花得最多的分类</span><b>${topCats[0] ? esc(topCats[0].key) + ' · ' + yuan(topCats[0].value) : '—'}</b></div>
+        </div>`
+      + `<h2 class="section-title">全年钱花哪儿了 <span>${breakdown.length} 类</span></h2>
+          <section class="card tight">${stack}${legend}</section>`
+      + `<p class="footer-note">存下的钱不算消费 · 点柱子直接跳到那个月</p>`;
+  }
+
   function renderList() {
+    if (ui.listView === 'year') return renderYear();
     const pk = ui.listPeriod, day = ui.calDay;
     const scopeRows = day ? state.expenses.filter(e => e.date === day) : periodExpenses(pk);
     const list = (ui.listCat === '全部' ? scopeRows : scopeRows.filter(e => e.category === ui.listCat))
@@ -1103,6 +1253,7 @@ input, textarea, select { outline: none; }
     return head('花了什么 · 花了多少', `${cycleName()}花了什么`, '像日历一样翻，点日期看当天花了多少',
       `<button class="icon-btn solid" data-action="go-home" aria-label="记一笔" type="button">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`)
+      + listViewSeg()
       + calendarCard(monthKeyOf(pk))
       + summary
       + `<div class="chips chips-scroll" style="margin-bottom:4px">${filters}</div>`
@@ -1189,7 +1340,7 @@ input, textarea, select { outline: none; }
           没有广告、没有账号、不联网上传，数据只存在这台设备的浏览器里。<br>
           开源在 <a class="link" href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a>，欢迎拿去改成自己的版本。
         </p></section>`
-      + `<p class="footer-note">月余 · v1.5 · 单文件版 · 所有资源已内置，断网双击也能用<br>
+      + `<p class="footer-note">月余 · v1.6 · 单文件版 · 所有资源已内置，断网双击也能用<br>
           换浏览器或清理缓存会丢数据，记得偶尔导出备份</p>`;
   }
 
@@ -1475,6 +1626,26 @@ input, textarea, select { outline: none; }
       case 'cal-clear': ui.calDay = null; render(); break;
       case 'cal-today':
         ui.listPeriod = currentPeriodKey(); ui.calDay = null;
+        render({ keepScroll: false }); break;
+      case 'pick-month': openMonthPicker(); break;
+      case 'pick-year':
+        ui.pickYear = Math.max(2000, Math.min(2100, ui.pickYear + Number(el.dataset.delta)));
+        refreshMonthPicker(); break;
+      case 'pick-month-go': {
+        ui.listPeriod = periodKeyOf(el.dataset.month + '-15');
+        ui.calDay = null; ui.listView = 'cal';
+        closeModal(); render({ keepScroll: false }); break;
+      }
+      case 'list-view':
+        ui.listView = el.dataset.value;
+        if (ui.listView === 'year') ui.year = Number(monthKeyOf(ui.listPeriod).slice(0, 4));
+        render({ keepScroll: false }); break;
+      case 'year-prev': ui.year = Math.max(2000, ui.year - 1); render(); break;
+      case 'year-next': ui.year = Math.min(new Date().getFullYear() + 10, ui.year + 1); render(); break;
+      case 'year-today': ui.year = new Date().getFullYear(); render({ keepScroll: false }); break;
+      case 'year-month':
+        ui.listPeriod = periodKeyOf(el.dataset.month + '-15');
+        ui.calDay = null; ui.listView = 'cal';
         render({ keepScroll: false }); break;
       case 'list-cat': ui.listCat = el.dataset.cat; render(); break;
       case 'del-expense': {
